@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>射的ランキング</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #121212;
+            color: #E0E0E0;
+        }
+        .container {
+            max-width: 900px;
+        }
+        .gradient-text {
+            background-image: linear-gradient(to right, #6EE7B7, #3B82F6, #9333EA);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .card {
+            background-color: #1E1E1E;
+            border: 1px solid #333;
+        }
+        .ranking-item {
+            transition: all 0.3s ease-in-out;
+            transform-origin: center;
+        }
+        .gold {
+            background-image: linear-gradient(135deg, #FFD700, #FFB900);
+            color: #222;
+        }
+        .silver {
+            background-image: linear-gradient(135deg, #C0C0C0, #A9A9A9);
+            color: #222;
+        }
+        .bronze {
+            background-image: linear-gradient(135deg, #CD7F32, #B87333);
+            color: #222;
+        }
+    </style>
+</head>
+<body class="p-4 sm:p-8 flex flex-col items-center min-h-screen">
+
+    <!-- Firebase SDKs -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, query, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Your Firebase configuration
+        const firebaseConfig = {
+            apiKey: "AIzaSyAdxqGT1SgRFFrpbHhMeDCAK1lVSePdZp4",
+            authDomain: "my-shooting-game-f932d.firebaseapp.com",
+            projectId: "my-shooting-game-f932d",
+            storageBucket: "my-shooting-game-f932d.firebasestorage.app",
+            messagingSenderId: "253512417153",
+            appId: "1:253512417153:web:7c8d4ad21a26f982a5f280",
+            measurementId: "G-4Q9Y9G7LJD"
+        };
+
+        let db, auth, app;
+
+        window.firebaseInit = async () => {
+            console.log("Initializing Firebase with config:", firebaseConfig);
+            if (!Object.keys(firebaseConfig).length) {
+                console.error('Firebase config is not provided.');
+                return;
+            }
+
+            try {
+                app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                
+                await signInAnonymously(auth);
+                console.log("Firebase initialized and user signed in.");
+                setupListeners();
+            } catch (error) {
+                console.error("Firebase authentication failed:", error);
+            }
+        };
+
+        let scoresCollectionRef;
+        const setupListeners = () => {
+            // isMultiplayerがtrueの場合、共有フォルダのパスを直接使用
+            const path = `/artifacts/${firebaseConfig.projectId}/public/data/scores`;
+            scoresCollectionRef = collection(db, path);
+            
+            const q = query(scoresCollectionRef);
+
+            // Fetch initial data and then listen for real-time updates
+            onSnapshot(q, (querySnapshot) => {
+                let allScores = [];
+                querySnapshot.forEach((doc) => {
+                    const data = doc.data();
+                    allScores.push({ id: doc.id, ...data });
+                });
+
+                // Sort the scores in memory
+                allScores.sort((a, b) => {
+                    // Sort by score (descending)
+                    if (b.score !== a.score) {
+                        return b.score - a.score;
+                    }
+                    // Sort by timestamp (ascending) for ties
+                    return a.timestamp?.toMillis() - b.timestamp?.toMillis();
+                });
+
+                updateRankingList(allScores);
+            });
+        };
+
+        const updateRankingList = (scores) => {
+            const rankingList = document.getElementById('rankingList');
+            if (!rankingList) return;
+            rankingList.innerHTML = ''; // Clear existing list
+
+            // --- 同率順位のロジックを実装 ---
+            let lastScore = null;
+            let currentRank = 1;
+
+            scores.forEach((item, index) => {
+                // 前の点数と異なる場合、順位を更新する
+                if (lastScore !== null && item.score < lastScore) {
+                    currentRank = index + 1;
+                }
+                lastScore = item.score;
+            // --- ------------------------ ---
+
+                let rankClass = '';
+                let rankText = currentRank;
+
+                if (currentRank === 1) {
+                    rankClass = 'gold text-black';
+                    rankText = '🥇';
+                } else if (currentRank === 2) {
+                    rankClass = 'silver text-black';
+                    rankText = '🥈';
+                } else if (currentRank === 3) {
+                    rankClass = 'bronze text-black';
+                    rankText = '🥉';
+                }
+
+                const listItem = document.createElement('li');
+                listItem.className = `ranking-item p-4 mb-2 rounded-lg flex items-center shadow-lg ${rankClass}`;
+                listItem.innerHTML = `
+                    <div class="flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center font-bold text-lg">${rankText}</div>
+                    <div class="ml-4 flex-grow">
+                        <span class="text-lg font-semibold">${item.name}</span>
+                    </div>
+                    <span class="text-2xl font-extrabold">${item.score}</span>
+                `;
+                rankingList.appendChild(listItem);
+            });
+        };
+
+        // Initialize on window load
+        window.onload = window.firebaseInit;
+    </script>
+
+    <!-- Main Content -->
+    <div id="main-content" class="container p-4">
+        <h1 class="text-4xl sm:text-5xl font-extrabold text-center mb-6 gradient-text">
+            射的ランキング
+        </h1>
+        <p class="text-center text-gray-400 mb-8">
+            最新のランキングをリアルタイムで確認しよう！
+        </p>
+
+        <!-- Ranking Board Section -->
+        <div class="card rounded-xl p-6 shadow-2xl">
+            <h2 class="text-2xl font-bold text-gray-200">現在のランキング</h2>
+            <ul id="rankingList" class="space-y-2">
+                <!-- Ranking items will be inserted here by JavaScript -->
+            </ul>
+        </div>
+    </div>
+</body>
+</html>
